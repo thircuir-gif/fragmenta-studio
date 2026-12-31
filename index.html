@@ -839,7 +839,10 @@ function firedMesh(f) {
     const vx = X[u * 3] - X[d * 3], vy = X[u * 3 + 1] - X[d * 3 + 1], vz = X[u * 3 + 2] - X[d * 3 + 2];
     let nx = ty * vz - tz * vy, ny = tz * vx - tx * vz, nz = tx * vy - ty * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
     let px = X[id * 3] - nx * W, py = X[id * 3 + 1] - ny * W, pz = X[id * 3 + 2] - nz * W;
-    if (j === NR - 1) pz = f.H;
+    // Fade the vertical offset into the open lip. On a flared neck the
+    // last normal offsets can otherwise rise through the closing rim.
+    const taper = clamp((f.H - X[id * 3 + 2]) / (2 * W), 0, 1);
+    pz = X[id * 3 + 2] - nz * W * taper * taper * (3 - 2 * taper);
     pz = Math.max(W, pz);
     inner.push(add(px, py, pz));
   }
@@ -1108,7 +1111,10 @@ function shellGrid(VC, P, e) {
     const vx = O[u * 3] - O[d * 3], vy = O[u * 3 + 1] - O[d * 3 + 1], vz = O[u * 3 + 2] - O[d * 3 + 2];
     let nx = ty * vz - tz * vy, ny = tz * vx - tx * vz, nz = tx * vy - ty * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
     let px = O[g * 3] - nx * W, py = O[g * 3 + 1] - ny * W, pz = O[g * 3 + 2] - nz * W;
-    if (j === NR - 1) pz = f.H;
+    // Fade the vertical offset into the open lip. On a flared neck the
+    // last normal offsets can otherwise rise through the closing rim.
+    const taper = clamp((f.H - O[g * 3 + 2]) / (2 * W), 0, 1);
+    pz = O[g * 3 + 2] - nz * W * taper * taper * (3 - 2 * taper);
     pz = Math.max(W, pz);
     I[g * 3] = px; I[g * 3 + 1] = py; I[g * 3 + 2] = pz;
   }
@@ -1255,7 +1261,9 @@ function shatter(VC, P, B, e) {
     tri(a, b, c); tri(a, c, d);
   }
   // fracture face: M layers from outer to inner skin; inner layers wander a little (conchoidal relief), same on both sides
-  const M = B.relief > 0 ? 4 : 1, nz = makeNoise(B.brSeed * 97 + 5), rs = 1 / Math.max(W * 7, 8), amp = B.relief * W * 0.3;
+  // Choose the same layer count for both sides of every shared cut.
+  // Bound work on thick walls and retain the planar option.
+  const M = B.relief > 0 ? clamp(Math.ceil(2 * W / e), 6, 16) : 1, nz = makeNoise(B.brSeed * 97 + 5), rs = 1 / Math.max(W * 7, 8), amp = B.relief * W * 0.3;
   const layer = (id, m) => {
     const w = m / M, o = id * 3;
     let x = PO[o] + (PI[o] - PO[o]) * w, y = PO[o + 1] + (PI[o + 1] - PO[o + 1]) * w, z = PO[o + 2] + (PI[o + 2] - PO[o + 2]) * w;
@@ -1264,7 +1272,9 @@ function shatter(VC, P, B, e) {
       let vx = nz(bx, by, bz), vy = nz(bx + 17.3, by, bz), vz = nz(bx, by + 29.1, bz);
       const tx = PI[o] - PO[o], ty = PI[o + 1] - PO[o + 1], tz = PI[o + 2] - PO[o + 2], tl = Math.hypot(tx, ty, tz) || 1, d = (vx * tx + vy * ty + vz * tz) / tl;
       vx -= d * tx / tl; vy -= d * ty / tl; vz -= d * tz / tl; // keep it in the plane of the skin
-      const s = amp * (Math.sin(Math.PI * w) + 0.35 * Math.sin(TAU * w) * nz(bz * 0.7, bx * 0.7, by * 0.7 + 5.5));
+      // Both sides of a common crack must taper to the same flat top.
+      const lip = clamp((G.O[(G.R-1)*G.NC*3+2] - PO[o+2]) / (2 * W), 0, 1);
+      const s = amp * lip * lip * (3 - 2 * lip) * (Math.sin(Math.PI * w) + 0.35 * Math.sin(TAU * w) * nz(bz * 0.7, bx * 0.7, by * 0.7 + 5.5));
       x += vx * s; y += vy * s; z += vz * s;
     }
     return [x, y, z];
@@ -1273,7 +1283,7 @@ function shatter(VC, P, B, e) {
   const pieces = [];
   for (const [L, list] of polys) {
     const P3 = [], T = [], TY = [], loc = new Map();
-    const vid = (id, m) => { const key = canon(id) * 8 + m; let v = loc.get(key); if (v === undefined) { const q = m === 0 ? [PO[canon(id) * 3], PO[canon(id) * 3 + 1], PO[canon(id) * 3 + 2]] : m === M ? [PI[canon(id) * 3], PI[canon(id) * 3 + 1], PI[canon(id) * 3 + 2]] : layer(canon(id), m); v = P3.length / 3; P3.push(q[0], q[1], q[2]); loc.set(key, v); } return v; };
+    const vid = (id, m) => { const key = canon(id) * (M + 1) + m; let v = loc.get(key); if (v === undefined) { const q = m === 0 ? [PO[canon(id) * 3], PO[canon(id) * 3 + 1], PO[canon(id) * 3 + 2]] : m === M ? [PI[canon(id) * 3], PI[canon(id) * 3 + 1], PI[canon(id) * 3 + 2]] : layer(canon(id), m); v = P3.length / 3; P3.push(q[0], q[1], q[2]); loc.set(key, v); } return v; };
     const E = new Set();
     for (const pg of list) {
       const c = pg.map(canon);
