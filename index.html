@@ -1413,7 +1413,7 @@ const FORM_KEYS = [...IRR_KEYS, 'sqMode', 'sqAmount', 'sqHeight', 'sqSpan', 'sqF
 const presetParams = (name) => { for (const g in PRESETS) if (PRESETS[g][name]) return PRESETS[g][name]; };
 const formFrom = (o) => { const r = {}; FORM_KEYS.forEach(k => r[k] = k === 'profile' ? D.profile.slice() : D[k]); Object.assign(r, JSON.parse(JSON.stringify(o))); return r; };
 
-let P = { ...D, ...formFrom(presetParams('Yuhuchun')), name: 'Yuhuchun', preset: 'Yuhuchun', exportRes: 'std' };
+let P = { ...D, ...formFrom(presetParams('Yuhuchun')), name: 'Yuhuchun', preset: 'Yuhuchun', exportRes: 'fine' };
 let view = 'porcelain';
 
 // ---------- sliders ----------
@@ -2041,7 +2041,7 @@ $('#serExport').addEventListener('click', async () => {
     for (let n = 0; n < list.length; n++) {
       const it = list[n], name = slug(it.variation.code);
       files[`${folder}/${name}-settings.json`] = fflate.strToU8(JSON.stringify({ vasa: 1, params: it }, null, 2));
-      if ($('#serStl').checked) { msg.innerHTML = `<p class="note">Building ${n + 1} of ${list.length}…</p>`; await new Promise(r => setTimeout(r, 15)); const f = VC.buildForm(it, 360, 380); if (it.seamMarks !== false) VC.analyze(f); files[`${folder}/${name}-positive.stl`] = VC.stl(VC.formMesh(f), it.name); }
+      if ($('#serStl').checked) { msg.innerHTML = `<p class="note">Building ${n + 1} of ${list.length}…</p>`; await new Promise(r => setTimeout(r, 15)); const res = P.exportRes || 'fine', grid = ({ std: [360, 380], fine: [540, 560], ultra: [720, 760] })[res]; const f = VC.buildForm(it, ...grid); if (it.seamMarks !== false) VC.analyze(f); files[`${folder}/${name}-positive.stl`] = VC.stl(VC.formMesh(f), it.name); }
     }
     const zip = fflate.zipSync(files, { level: 6 });
     if (!dl) { msg.innerHTML = '<div class="warn">Downloads are not available in this view. Open the page in claude.ai or the Claude app to save the file.</div>'; return; }
